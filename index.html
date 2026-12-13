@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Villa V16P - 4D Construction Sequence</title>
+<style>
+:root{--navy:#0B2A5B;--b1:#1F4E9C;--b2:#4F7FC8;--b3:#9DB9E3;--b4:#D6E2F5;--b5:#EEF3FB}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#dde8f6;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--navy)}
+#c{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;display:block;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<style>
+#top{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));right:10px;pointer-events:none}
+#top .card{display:inline-block;background:rgba(255,255,255,.92);border:1px solid var(--b4);border-radius:12px;padding:8px 12px;max-width:min(520px,calc(100vw - 20px))}
+#top h1{font-size:15px;margin:0;color:var(--navy);line-height:1.2}
+#top p{margin:2px 0 0;font-size:11.5px;color:#44556f;line-height:1.3}
+#now{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));width:min(290px,46vw);background:rgba(255,255,255,.92);border:1px solid var(--b4);border-radius:12px;padding:8px 10px;font-size:11.5px;line-height:1.3;display:none}
+#now b{display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--b1);margin-bottom:3px}
+#now div.t{padding:2px 0;border-top:1px solid var(--b5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#now div.t.c{font-weight:700;color:var(--navy)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(168px + env(safe-area-inset-bottom));background:var(--navy);color:#fff;border-radius:10px;padding:7px 12px;font-size:12.5px;max-width:92vw;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+#err{position:fixed;left:10px;right:10px;top:70px;background:#fff;border:2px solid var(--navy);border-radius:10px;padding:10px;font-size:12px;display:none;z-index:9}
+</style>
+<div id="top"><div class="card"><h1>Uptown Celesta Hills - Villa V16P</h1><p>4D construction sequence. Simplified model linked to the Primavera schedule (VP2).</p></div></div>
+<div id="now"><b>Being built now</b><div id="nowlist"></div></div>
+<div id="toast"></div>
+<div id="err"></div>
+<style>
+#bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);border-top:1px solid var(--b4);padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+#hud{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:6px}
+#date{font-size:20px;font-weight:700;color:var(--navy);line-height:1.1}
+#phase{font-size:12.5px;color:var(--b1);font-weight:600;margin-top:2px}
+#pct{text-align:right;font-size:12px;color:#44556f;line-height:1.25}
+#pct strong{font-size:20px;color:var(--navy);display:block}
+#prog{height:6px;background:var(--b4);border-radius:3px;overflow:hidden;margin-bottom:8px}
+#progf{height:100%;width:0;background:var(--b1)}
+#sl{width:100%;margin:0 0 8px;accent-color:var(--b1);height:28px}
+#btns{display:flex;gap:6px;flex-wrap:wrap}
+.btn{appearance:none;border:1px solid var(--b3);background:var(--b5);color:var(--navy);font:600 13px system-ui,sans-serif;border-radius:9px;padding:8px 11px;min-height:38px}
+.btn.on{background:var(--b1);color:#fff;border-color:var(--b1)}
+#play{min-width:78px;background:var(--navy);color:#fff;border-color:var(--navy)}
+.sp{flex:1}
+#hint{font-size:11px;color:#5a6b86;margin-top:7px}
+</style>
+<div id="bar">
+  <div id="hud"><div><div id="date">-</div><div id="phase">-</div></div><div id="pct"><strong id="pcv">0%</strong>cost-weighted progress</div></div>
+  <div id="prog"><div id="progf"></div></div>
+  <input id="sl" type="range" min="0" max="263" step="0.1" value="0" aria-label="Date">
+  <div id="btns">
+    <button class="btn" id="play">Play</button>
+    <button class="btn" id="spd">1x</button>
+    <span class="sp"></span>
+    <button class="btn" data-v="iso">3D</button>
+    <button class="btn" data-v="south">South</button>
+    <button class="btn" data-v="north">North</button>
+    <button class="btn" data-v="top">Top</button>
+    <button class="btn" id="spin">Spin</button>
+    <button class="btn" id="lst">Activities</button>
+  </div>
+  <div id="hint">Drag to rotate. Pinch or scroll to zoom. Two fingers or right-drag to move. Tap a part to see when it is built.</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+var errBox=document.getElementById('err');
+function fail(m){errBox.style.display='block';errBox.textContent='Could not start the 3D view: '+m;}
+window.addEventListener('error',function(e){fail(e.message||'error');});
+if(typeof THREE==='undefined'){fail('the 3D library did not load (check the internet connection).');return;}
+var DATA={"spans": {"clear": [0, 18], "fence": [14, 17], "excav": [18, 26], "found": [28, 93], "paving": [241, 261], "lift": [170, 198], "elev": [207, 241], "g_col": [85, 99], "g_slab": [94, 164], "g_wall": [136, 148], "g_open": [150, 157], "g_fin": [158, 211], "g_mep": [148, 221], "g_proof": [156, 158], "f_col": [114, 123], "f_slab": [120, 180], "f_wall": [162, 172], "f_open": [176, 180], "f_fin": [184, 242], "f_mep": [172, 247], "f_proof": [172, 176], "s_col": [140, 149], "s_slab": [144, 206], "s_wall": [186, 197], "s_open": [200, 206], "s_fin": [207, 248], "s_mep": [197, 260], "s_proof": [197, 200], "furn": [221, 264]}, "tasks": [[14, 17, 201230, "Temporary Works - Site Fencing, Signage and Protection", "Site Level", "VP-1-50-SL-TW-11", 0], [0, 12, 26500, "Site - Surveys", "Site Level", "VP-2-20-SL-ST-21", 1], [14, 18, 139925, "Site - Removal and Salvage of Construction Materials", "Site Level", "VP-2-40-SL-ST-42", 1], [176, 177, 10900, "Slab - Cast in place concrete", "First Floor", "VP-3-9-FF-SB-30", 0], [177, 180, 549, "Slab - Concrete Curing", "First Floor", "VP-3-9-FF-SB-39", 0], [28, 29, 2660, "Footing - Concrete Accessories", "Foundation Level", "VP-3-9-FL-FG-10", 1], [29, 30, 21400, "Footing - Cast in place concrete", "Foundation Level", "VP-3-9-FL-FG-30", 1], [30, 32, 848, "Footing - Concrete Curing", "Foundation Level", "VP-3-9-FL-FG-39", 1], [32, 33, 1250, "Footing - Removing Framework", "Foundation Level", "VP-3-9-FL-FG-90", 1], [63, 64, 1779, "Slab - Concrete Accessories", "Foundation Level", "VP-3-9-FL-SB-10", 1], [64, 65, 17900, "Slab - Cast in place concrete", "Foundation Level", "VP-3-9-FL-SB-30", 1], [65, 67, 748, "Slab - Concrete Curing", "Foundation Level", "VP-3-9-FL-SB-39", 1], [67, 68, 1250, "Slab - Removing Framework", "Foundation Level", "VP-3-9-FL-SB-90", 1], [158, 159, 10900, "Slab - Cast in place concrete", "Ground Floor", "VP-3-9-GF-SB-30", 0], [161, 164, 549, "Slab - Concrete Curing", "Ground Floor", "VP-3-9-GF-SB-39", 0], [200, 201, 10900, "Slab - Cast in place concrete", "Second Floor", "VP-3-9-SF-SB-30", 0], [203, 206, 549, "Slab - Concrete Curing", "Second Floor", "VP-3-9-SF-SB-39", 0], [148, 149, 3365, "Fence - Concrete Accessories", "Site Level", "VP-3-9-SL-FE-10", 0], [149, 150, 14400, "Fence - Cast in place concrete", "Site Level", "VP-3-9-SL-FE-30", 0], [150, 155, 649, "Fence - Concrete Curing", "Site Level", "VP-3-9-SL-FE-39", 0], [155, 156, 1250, "Fence - Removing Framework", "Site Level", "VP-3-9-SL-FE-90", 0], [120, 124, 14461, "Beams - Concrete Accessories", "First Floor", "VP-3-29-FF-BS-10", 1], [126, 128, 57781, "Beams - Concrete Reinforcing", "First Floor", "VP-3-29-FF-BS-20", 0], [155, 157, 3000, "Beams - Removing Framework", "First Floor", "VP-3-29-FF-BS-90", 0], [114, 116, 10050, "Columns - Concrete Accessories", "First Floor", "VP-3-29-FF-CS-10", 1], [116, 117, 38346, "Columns - Concrete Reinforcing", "First Floor", "VP-3-29-FF-CS-20", 1], [119, 120, 32000, "Columns - Cast in place concrete", "First Floor", "VP-3-29-FF-CS-30", 1], [120, 122, 848, "Columns - Concrete Curing", "First Floor", "VP-3-29-FF-CS-39", 0], [122, 123, 1500, "Columns - Removing Framework", "First Floor", "VP-3-29-FF-CS-90", 0], [169, 170, 3615, "Lintel Beams - Concrete Accessories", "First Floor", "VP-3-29-FF-LB-10", 0], [170, 171, 17693, "Lintel Beams - Concrete Reinforcing", "First Floor", "VP-3-29-FF-LB-20", 0], [171, 172, 20500, "Lintel Beams - Cast in place concrete", "First Floor", "VP-3-29-FF-LB-30", 0], [172, 176, 599, "Lintel Beams - Concrete Curing", "First Floor", "VP-3-29-FF-LB-39", 0], [176, 177, 1500, "Lintel Beams - Removing Framework", "First Floor", "VP-3-29-FF-LB-90", 0], [123, 130, 38443, "Slab - Concrete Accessories", "First Floor", "VP-3-29-FF-SB-10", 1], [130, 134, 98082, "Slab - Concrete Reinforcing", "First Floor", "VP-3-29-FF-SB-20", 1], [134, 135, 128600, "Beams and Slab - Cast in Place Concrete (Monolithic Pour)", "First Floor", "VP-3-29-FF-SB-30", 1], [135, 144, 2937, "Beams and Slab - Concrete Curing", "First Floor", "VP-3-29-FF-SB-39", 0], [157, 162, 9000, "Slab - Removing Framework", "First Floor", "VP-3-29-FF-SB-90", 0], [36, 43, 28364, "Footing - Concrete Accessories", "Foundation Level", "VP-3-29-FL-FG-10", 1], [43, 45, 132416, "Footing - Concrete Reinforcing", "Foundation Level", "VP-3-29-FL-FG-20", 1], [45, 46, 139600, "Footing - Cast in place concrete", "Foundation Level", "VP-3-29-FL-FG-30", 1], [46, 57, 3434, "Footing - Concrete Curing", "Foundation Level", "VP-3-29-FL-FG-39", 1], [57, 59, 7500, "Footing - Removing Framework", "Foundation Level", "VP-3-29-FL-FG-90", 1], [71, 75, 30507, "Slab - Concrete Accessories", "Foundation Level", "VP-3-29-FL-SB-10", 1], [77, 79, 80172, "Slab - Concrete Reinforcing", "Foundation Level", "VP-3-29-FL-SB-20", 1], [79, 80, 76600, "Slab - Cast in place concrete", "Foundation Level", "VP-3-29-FL-SB-30", 1], [80, 89, 1942, "Slab - Concrete Curing", "Foundation Level", "VP-3-29-FL-SB-39", 1], [91, 93, 6000, "Slab - Removing Framework", "Foundation Level", "VP-3-29-FL-SB-90", 1], [94, 100, 14461, "Beams - Concrete Accessories", "Ground Floor", "VP-3-29-GF-BS-10", 1], [100, 102, 57781, "Beams - Concrete Reinforcing", "Ground Floor", "VP-3-29-GF-BS-20", 0], [129, 131, 3000, "Beams - Removing Framework", "Ground Floor", "VP-3-29-GF-BS-90", 0], [85, 87, 10050, "Columns - Concrete Accessories", "Ground Floor", "VP-3-29-GF-CS-10", 0], [87, 88, 38346, "Columns - Concrete Reinforcing", "Ground Floor", "VP-3-29-GF-CS-20", 0], [93, 94, 32000, "Columns - Cast in place concrete", "Ground Floor", "VP-3-29-GF-CS-30", 1], [94, 96, 848, "Columns - Concrete Curing", "Ground Floor", "VP-3-29-GF-CS-39", 0], [98, 99, 1500, "Columns - Removing Framework", "Ground Floor", "VP-3-29-GF-CS-90", 0], [143, 144, 3615, "Lintel Beams - Concrete Accessories", "Ground Floor", "VP-3-29-GF-LB-10", 0], [144, 145, 17693, "Lintel Beams - Concrete Reinforcing", "Ground Floor", "VP-3-29-GF-LB-20", 0], [147, 148, 20500, "Lintel Beams - Cast in place concrete", "Ground Floor", "VP-3-29-GF-LB-30", 0], [148, 150, 599, "Lintel Beams - Concrete Curing", "Ground Floor", "VP-3-29-GF-LB-39", 0], [150, 151, 1500, "Lintel Beams - Removing Framework", "Ground Floor", "VP-3-29-GF-LB-90", 0], [99, 106, 38443, "Slab - Concrete Accessories", "Ground Floor", "VP-3-29-GF-SB-10", 1], [106, 108, 98082, "Slab - Concrete Reinforcing", "Ground Floor", "VP-3-29-GF-SB-20", 1], [108, 109, 128600, "Beams and Slab - Cast in Place Concrete (Monolithic Pour)", "Ground Floor", "VP-3-29-GF-SB-30", 1], [109, 120, 2937, "Beams and Slab - Concrete Curing", "Ground Floor", "VP-3-29-GF-SB-39", 0], [133, 136, 9000, "Slab - Removing Framework", "Ground Floor", "VP-3-29-GF-SB-90", 0], [120, 122, 7318, "Stairs - Concrete Accessories", "Ground Floor", "VP-3-29-GF-SS-10", 0], [122, 123, 22175, "Stairs - Concrete Reinforcing", "Ground Floor", "VP-3-29-GF-SS-20", 0], [123, 124, 29700, "Stairs - Cast in place concrete", "Ground Floor", "VP-3-29-GF-SS-30", 0], [126, 135, 798, "Stairs - Concrete Curing", "Ground Floor", "VP-3-29-GF-SS-39", 0], [135, 136, 1500, "Stairs - Removing Framework", "Ground Floor", "VP-3-29-GF-SS-90", 0], [144, 150, 14461, "Beams - Concrete Accessories", "Second Floor", "VP-3-29-SF-BS-10", 1], [150, 152, 57781, "Beams - Concrete Reinforcing", "Second Floor", "VP-3-29-SF-BS-20", 0], [179, 183, 3000, "Beams - Removing Framework", "Second Floor", "VP-3-29-SF-BS-90", 1], [140, 142, 10050, "Columns - Concrete Accessories", "Second Floor", "VP-3-29-SF-CS-10", 1], [142, 143, 38342, "Columns - Concrete Reinforcing", "Second Floor", "VP-3-29-SF-CS-20", 1], [143, 144, 32000, "Columns - Cast in place concrete", "Second Floor", "VP-3-29-SF-CS-30", 1], [144, 148, 848, "Columns - Concrete Curing", "Second Floor", "VP-3-29-SF-CS-39", 0], [148, 149, 1500, "Columns - Removing Framework", "Second Floor", "VP-3-29-SF-CS-90", 0], [193, 194, 3615, "Lintel Beams - Concrete Accessories", "Second Floor", "VP-3-29-SF-LB-10", 0], [196, 197, 17693, "Lintel Beams - Concrete Reinforcing", "Second Floor", "VP-3-29-SF-LB-20", 0], [197, 198, 20500, "Lintel Beams - Cast in place concrete", "Second Floor", "VP-3-29-SF-LB-30", 0], [198, 200, 599, "Lintel Beams - Concrete Curing", "Second Floor", "VP-3-29-SF-LB-39", 0], [200, 201, 1500, "Lintel Beams - Removing Framework", "Second Floor", "VP-3-29-SF-LB-90", 0], [149, 156, 38443, "Slab - Concrete Accessories", "Second Floor", "VP-3-29-SF-SB-10", 1], [156, 158, 98082, "Slab - Concrete Reinforcing", "Second Floor", "VP-3-29-SF-SB-20", 1], [158, 159, 128600, "Beams and Slab - Cast in Place Concrete (Monolithic Pour)", "Second Floor", "VP-3-29-SF-SB-30", 1], [161, 170, 2937, "Beams and Slab - Concrete Curing", "Second Floor", "VP-3-29-SF-SB-39", 1], [183, 186, 9000, "Slab - Removing Framework", "Second Floor", "VP-3-29-SF-SB-90", 1], [162, 164, 50975, "Exterior Wall - Brick Masonry", "First Floor", "VP-4-20-FF-EW-13", 0], [168, 172, 56699, "Interior Wall", "First Floor", "VP-4-20-FF-IW", 0], [136, 138, 50975, "Exterior Wall - Brick Masonry", "Ground Floor", "VP-4-20-GF-EW-13", 0], [142, 148, 56699, "Interior Wall", "Ground Floor", "VP-4-20-GF-IW", 0], [186, 190, 41101, "Exterior Wall - Brick Masonry", "Second Floor", "VP-4-20-SF-EW-13", 1], [192, 197, 36050, "Interior Wall", "Second Floor", "VP-4-20-SF-IW", 1], [205, 207, 50100, "Stairs - Pipe & Tube Railings", "First Floor", "VP-5-52-FF-SS-13", 0], [179, 183, 50100, "Stairs - Pipe & Tube Railings", "Ground Floor", "VP-5-52-GF-SS-13", 0], [228, 232, 50100, "Stairs - Pipe & Tube Railings", "Second Floor", "VP-5-52-SF-SS-13", 0], [207, 214, 38750, "Interior Finish Carpentry - MDF", "First Floor", "VP-6-20-FF-FC-13", 0], [154, 157, 19450, "Exterior Finish Carpentry - Wood Pergola", "Ground Floor", "VP-6-20-GF-FC-13", 0], [204, 207, 19450, "Exterior Finish Carpentry - Wood Pergola", "Second Floor", "VP-6-20-SF-FC-13", 0], [242, 246, 12100, "Flooring - Wood Base & Shoe Moldings", "First Floor", "VP-6-46-FF-FG-19", 0], [182, 186, 91667, "Frames - Wood Door & Window Casings", "First Floor", "VP-6-46-FF-FS-13", 0], [157, 163, 91667, "Frames - Wood Door & Window Casings", "Ground Floor", "VP-6-46-GF-FS-13", 0], [206, 212, 91667, "Frames - Wood Door & Window Casings", "Second Floor", "VP-6-46-SF-FS-13", 0], [172, 173, 10100, "Slab - Bituminous Sheet", "First Floor", "VP-7-13-FF-SB-13", 0], [35, 36, 20160, "Footing - Bituminous Sheet", "Foundation Level", "VP-7-13-FL-FG-13", 1], [70, 71, 20160, "Slab - Bituminous Sheet", "Foundation Level", "VP-7-13-FL-SB-13", 1], [156, 157, 10100, "Slab - Bituminous Sheet", "Ground Floor", "VP-7-13-GF-SB-13", 0], [197, 198, 10100, "Slab - Bituminous Sheet", "Second Floor", "VP-7-13-SF-SB-13", 0], [175, 176, 24700, "Slab - Broad Insulation", "First Floor", "VP-7-21-FF-SB-13", 0], [157, 158, 24700, "Slab - Broad Insulation", "Ground Floor", "VP-7-21-GF-SB-13", 0], [198, 200, 50580, "Slab - Broad Insulation", "Second Floor", "VP-7-21-SF-SB-13", 0], [178, 180, 49250, "Walls - Wood Doors", "First Floor", "VP-8-10-FF-WL-14", 0], [178, 179, 40710, "Walls - Sliding Glass Doors", "First Floor", "VP-8-10-FF-WL-32", 0], [154, 157, 105200, "Walls - Wood Doors", "Ground Floor", "VP-8-10-GF-WL-14", 0], [204, 206, 49250, "Walls - Wood Doors", "Second Floor", "VP-8-10-SF-WL-14", 0], [204, 205, 40710, "Walls - Sliding Glass Doors", "Second Floor", "VP-8-10-SF-WL-32", 0], [176, 178, 133800, "Facades - Metal Windows", "First Floor", "VP-8-50-FF-FA-51", 0], [150, 152, 133800, "Facades - Metal Windows", "Ground Floor", "VP-8-50-GF-FA-51", 0], [200, 204, 133800, "Facades - Metal Windows", "Second Floor", "VP-8-50-SF-FA-51", 0], [178, 179, 1200, "Facades - Fixed Louvers", "First Floor", "VP-8-90-FF-FA-19", 0], [184, 192, 23700, "Interior Wall - Cement Plastering", "First Floor", "VP-9-24-FF-IW-13", 0], [158, 166, 23700, "Interior Wall - Cement Plastering", "Ground Floor", "VP-9-24-GF-IW-13", 0], [207, 213, 15800, "Interior Wall - Cement Plastering", "Second Floor", "VP-9-24-SF-IW-13", 0], [203, 205, 22589, "Slab - Ceramic tiling", "First Floor", "VP-9-30-FF-SB-13", 0], [196, 207, 34112, "Walls - Ceramic tiling", "First Floor", "VP-9-30-FF-WL-13", 0], [177, 179, 22589, "Slab - Ceramic tiling", "Ground Floor", "VP-9-30-GF-SB-13", 0], [170, 183, 34112, "Walls - Ceramic tiling", "Ground Floor", "VP-9-30-GF-WL-13", 0], [226, 228, 15495, "Slab - Ceramic tiling", "Second Floor", "VP-9-30-SF-SB-13", 0], [219, 227, 23024, "Walls - Ceramic tiling", "Second Floor", "VP-9-30-SF-WL-13", 1], [235, 242, 55738, "Slab - Wood Flooring", "First Floor", "VP-9-60-FF-SB-64", 0], [179, 190, 63323, "Slab - Masonry Flooring", "Ground Floor", "VP-9-60-GF-SB-63", 0], [207, 215, 20100, "Exterior Wall - Exterior Painting", "East Elevation", "VP-9-91-EE-EW-13", 0], [207, 219, 44642, "Ceiling - Interior Painting", "First Floor", "VP-9-91-FF-CL-23", 0], [219, 235, 80474, "Interior Wall - Interior Painting", "First Floor", "VP-9-91-FF-IW-23", 0], [183, 193, 45242, "Ceiling - Interior Painting", "Ground Floor", "VP-9-91-GF-CL-23", 0], [193, 211, 80474, "Interior Wall - Interior Painting", "Ground Floor", "VP-9-91-GF-IW-23", 0], [217, 225, 20100, "Exterior Wall - Exterior Painting", "North Elevation", "VP-9-91-NE-EW-13", 0], [225, 233, 20100, "Exterior Wall - Exterior Painting", "South Elevation", "VP-9-91-SE-EW-13", 0], [227, 235, 33251, "Ceiling - Interior Painting", "Second Floor", "VP-9-91-SF-CL-23", 1], [235, 248, 59936, "Interior Wall - Interior Painting", "Second Floor", "VP-9-91-SF-IW-23", 1], [233, 241, 20100, "Exterior Wall - Exterior Painting", "West Elevation", "VP-9-91-WE-EW-13", 0], [240, 241, 4800, "Bath Accessories - Mirrors", "First Floor", "VP-10-28-FF-MR-19", 0], [240, 242, 36000, "Bath Accessories - Shower Enclosure Glass", "First Floor", "VP-10-28-FF-SG-19", 0], [214, 215, 4800, "Bath Accessories - Mirrors", "Ground Floor", "VP-10-28-GF-MR-19", 0], [253, 254, 4800, "Bath Accessories - Mirrors", "Second Floor", "VP-10-28-SF-MR-19", 0], [253, 255, 27600, "Bath Accessories - Shower Enclosure Glass", "Second Floor", "VP-10-28-SF-SG-19", 0], [221, 226, 127650, "Built-in Storage - Kitchen Countertop and Cabinets", "Ground Floor", "VP-10-51-GF-KC-19", 0], [239, 240, 15450, "Residential Equipment - Distribution Board Enclosures", "First Floor", "VP-11-30-FF-DB-23", 0], [211, 212, 14450, "Residential Equipment - Domestic Water Heaters", "First Floor", "VP-11-30-FF-WH-19", 0], [213, 214, 18950, "Residential Equipment - Distribution Board Enclosures", "Ground Floor", "VP-11-30-GF-DB-23", 0], [185, 186, 7950, "Residential Equipment - Domestic Water Heaters", "Ground Floor", "VP-11-30-GF-WH-19", 0], [155, 156, 10950, "Residential Equipment - Domestic Water Pump", "Ground Floor", "VP-11-30-GF-WP-19", 0], [252, 253, 15450, "Residential Equipment - Distribution Board Enclosures", "Second Floor", "VP-11-30-SF-DB-23", 0], [231, 232, 7950, "Residential Equipment - Domestic Water Heaters", "Second Floor", "VP-11-30-SF-WH-19", 0], [247, 253, 8200, "Rooms - Living Room", "First Floor", "VP-12-58-FF-RM-13", 0], [247, 255, 103300, "Rooms - Bedrooms", "First Floor", "VP-12-58-FF-RM-29", 0], [221, 227, 8200, "Rooms - Dining and Living Room", "Ground Floor", "VP-12-58-GF-RM-13", 0], [221, 233, 16400, "Rooms - Kitchen", "Ground Floor", "VP-12-58-GF-RM-19", 0], [260, 264, 47200, "Rooms - Living Room", "Second Floor", "VP-12-58-SF-RM-13", 1], [158, 159, 6300, "Fire Stopping - Sealant at Electrical Penetrations", "Ground Floor", "VP-13-48-GF-FS-19", 0], [170, 198, 1019000, "Elevators - Lift 1 Installation and Testing", "Whole Building", "VP-14-21-WB-LF-13", 0], [170, 198, 1019000, "Elevators - Lift 2 Installation and Testing", "Whole Building", "VP-14-21-WB-LF-14", 0], [235, 236, 12600, "Fire Hose Cabinets and Extinguishers", "First Floor", "VP-21-12-FF-HC-19", 0], [211, 212, 12600, "Fire Hose Cabinets and Extinguishers", "Ground Floor", "VP-21-12-GF-HC-19", 0], [248, 249, 12600, "Fire Hose Cabinets and Extinguishers", "Second Floor", "VP-21-12-SF-HC-19", 0], [172, 178, 25550, "Sprinklers - Piping and Heads", "First Floor", "VP-21-13-FF-SP-19", 0], [148, 152, 26000, "Sprinklers - Piping and Heads", "Ground Floor", "VP-21-13-GF-SP-19", 0], [197, 201, 25550, "Sprinklers - Piping and Heads", "Second Floor", "VP-21-13-SF-SP-19", 0], [50, 58, 25350, "Drainage - Facility Sanitary Sewerage", "Foundation Level", "VP-22-10-FL-DR-13", 0], [50, 54, 22450, "Water Supply - Facility Water Distribution", "Foundation Level", "VP-22-10-FL-WS-11", 0], [148, 156, 27200, "Drainage - Facility Sanitary Sewerage", "Ground Floor", "VP-22-10-GF-DR-13", 0], [148, 155, 25550, "Water Supply - Facility Water Distribution", "Ground Floor", "VP-22-10-GF-WS-11", 0], [207, 211, 2900, "Hot Water Systems - Electric Domestic Water Heaters", "First Floor", "VP-22-30-FF-HW-33", 0], [183, 185, 2900, "Hot Water Systems - Electric Domestic Water Heaters", "Ground Floor", "VP-22-30-GF-HW-33", 0], [227, 229, 2900, "Hot Water Systems - Electric Domestic Water Heaters", "Second Floor", "VP-22-30-SF-HW-33", 0], [235, 240, 27750, "Residential Fixtures - Residential Water Closets, Urinals, & Bidets", "First Floor", "VP-22-41-FF-RF-13", 0], [235, 240, 17150, "Residential Fixtures - Residential Lavatories & Sinks", "First Floor", "VP-22-41-FF-RF-16", 0], [235, 240, 14850, "Residential Fixtures - Residential Bathtubs", "First Floor", "VP-22-41-FF-RF-19", 0], [211, 214, 27750, "Residential Fixtures - Residential Water Closets, Urinals, & Bidets", "Ground Floor", "VP-22-41-GF-RF-13", 0], [211, 214, 23850, "Residential Fixtures - Residential Lavatories & Sinks", "Ground Floor", "VP-22-41-GF-RF-16", 0], [248, 253, 20250, "Residential Fixtures - Residential Water Closets, Urinals, & Bidets", "Second Floor", "VP-22-41-SF-RF-13", 0], [248, 253, 24150, "Residential Fixtures - Residential Lavatories & Sinks", "Second Floor", "VP-22-41-SF-RF-16", 0], [235, 247, 219413, "Air Conditioning - Split System Air Conditioning", "First Floor", "VP-23-81-FF-AC-26", 0], [211, 221, 208413, "Air Conditioning - Split System Air Conditioning", "Ground Floor", "VP-23-81-GF-AC-26", 0], [248, 260, 186413, "Air Conditioning - Split System Air Conditioning", "Second Floor", "VP-23-81-SF-AC-26", 1], [184, 194, 51890, "Main Distributions - Manufactured Wiring Assemblies", "First Floor", "VP-26-5-FF-MD-19", 0], [172, 184, 35005, "Main Distributions - Raceway and Boxes for Electrical Systems", "First Floor", "VP-26-5-FF-MD-33", 0], [158, 170, 51890, "Main Distributions - Manufactured Wiring Assemblies", "Ground Floor", "VP-26-5-GF-MD-19", 0], [148, 158, 35030, "Main Distributions - Raceway and Boxes for Electrical Systems", "Ground Floor", "VP-26-5-GF-MD-33", 0], [207, 219, 51890, "Main Distributions - Manufactured Wiring Assemblies", "Second Floor", "VP-26-5-SF-MD-19", 1], [197, 207, 35005, "Main Distributions - Raceway and Boxes for Electrical Systems", "Second Floor", "VP-26-5-SF-MD-33", 1], [235, 243, 36910, "Equipment - Multi-Outlet Assemblies", "First Floor", "VP-26-27-FF-EQ-19", 0], [235, 239, 13600, "Equipment - Power Distribution Units", "First Floor", "VP-26-27-FF-EQ-33", 0], [211, 219, 37440, "Equipment - Multi-Outlet Assemblies", "Ground Floor", "VP-26-27-GF-EQ-19", 0], [211, 213, 15300, "Equipment - Power Distribution Units", "Ground Floor", "VP-26-27-GF-EQ-33", 0], [248, 256, 36690, "Equipment - Multi-Outlet Assemblies", "Second Floor", "VP-26-27-SF-EQ-19", 0], [248, 250, 5100, "Equipment - Power Distribution Units", "Second Floor", "VP-26-27-SF-EQ-33", 0], [184, 187, 7870, "Structured Cabling - Data and TV Outlets", "First Floor", "VP-27-10-FF-CB-19", 0], [158, 163, 9070, "Structured Cabling - Data and TV Outlets", "Ground Floor", "VP-27-10-GF-CB-19", 0], [207, 212, 7590, "Structured Cabling - Data and TV Outlets", "Second Floor", "VP-27-10-SF-CB-19", 0], [170, 171, 3100, "Intercom - Doorbell and Indoor Unit", "Ground Floor", "VP-27-51-GF-IN-19", 0], [196, 198, 7300, "Video Surveillance - CCTV Cameras", "First Floor", "VP-28-23-FF-CC-19", 0], [170, 172, 18000, "Video Surveillance - CCTV Cameras", "Ground Floor", "VP-28-23-GF-CC-19", 0], [219, 221, 5100, "Video Surveillance - CCTV Cameras", "Second Floor", "VP-28-23-SF-CC-19", 0], [196, 198, 23750, "Fire Detection and Alarm - Smoke Detectors and Panel", "First Floor", "VP-28-31-FF-FA-19", 0], [170, 172, 23750, "Fire Detection and Alarm - Smoke Detectors and Panel", "Ground Floor", "VP-28-31-GF-FA-19", 0], [219, 221, 22800, "Fire Detection and Alarm - Smoke Detectors and Panel", "Second Floor", "VP-28-31-SF-FA-19", 0], [18, 24, 59200, "Site - Clearing and Grubbing", "Site Level", "VP-31-10-SL-ST-11", 1], [59, 61, 26770, "Foundation - Backfilling and Compaction", "Foundation Level", "VP-31-23-FL-BF-13", 1], [24, 26, 60000, "Site - Excavation for Foundations", "Site Level", "VP-31-23-SL-EX-11", 1], [241, 253, 84938, "Paving - Interlock Blocks and Kerbstone", "Site Level", "VP-32-14-SL-PV-13", 0], [253, 256, 38250, "Site Furnishings - Lighting Bollards", "Site Level", "VP-32-30-SL-LT-19", 0], [253, 261, 58290, "Planting - Topsoil, Turf and Shrubs", "Site Level", "VP-32-90-SL-PL-19", 0], [43, 44, 0, "Delivery - Reinforcement Steel (Rebar)", "Delivery Milestones", "VP-DM-01", 1], [45, 46, 0, "Delivery - Ready-Mix Concrete (First Structural Pour)", "Delivery Milestones", "VP-DM-02", 1], [136, 137, 0, "Delivery - Bricks and Cement Blocks", "Delivery Milestones", "VP-DM-03", 0], [179, 180, 0, "Delivery - Metal Railings and Steel Sections", "Delivery Milestones", "VP-DM-04", 0], [150, 151, 0, "Delivery - Aluminium Windows", "Delivery Milestones", "VP-DM-05", 0], [170, 171, 0, "Delivery - Passenger Lifts (2 No.)", "Delivery Milestones", "VP-DM-06", 0], [177, 178, 0, "Delivery - Ceramic and Porcelain Tiles", "Delivery Milestones", "VP-DM-07", 0], [183, 184, 0, "Delivery - Paint and Gypsum Board", "Delivery Milestones", "VP-DM-08", 0], [148, 149, 0, "Delivery - Plumbing Pipes and Fittings", "Delivery Milestones", "VP-DM-09", 0], [211, 212, 0, "Delivery - Sanitary Fixtures", "Delivery Milestones", "VP-DM-10", 0], [148, 149, 0, "Delivery - Electrical Cables, Conduits and Boxes", "Delivery Milestones", "VP-DM-11", 0], [211, 212, 0, "Delivery - Split AC Units", "Delivery Milestones", "VP-DM-12", 0], [148, 149, 0, "Delivery - Fire-Fighting Equipment", "Delivery Milestones", "VP-DM-13", 0], [221, 222, 0, "Delivery - Kitchen and Joinery Items", "Delivery Milestones", "VP-DM-14", 0], [241, 242, 0, "Delivery - Landscaping and Paving Materials", "Delivery Milestones", "VP-DM-15", 0], [263, 264, 0, "Project End", "UPTOWN CELESTA HILLS", "VP-End", 1], [0, 1, 0, "Project Start", "UPTOWN CELESTA HILLS", "VP-Start", 1]], "days": 264};
+var S=DATA.spans, TASKS=DATA.tasks, DAYS=DATA.days;
+var clamp=function(v,a,b){return Math.max(a,Math.min(b,v));};
+var ease=function(p){return p*p*(3-2*p);};
+function P(k,t){var s=S[k];if(!s)return 0;return clamp((t-s[0])/Math.max(1,s[1]-s[0]),0,1);}
+function Pr(a,b,t){return clamp((t-a)/Math.max(1,b-a),0,1);}
+
+/* ---------- renderer, scene, camera ---------- */
+var canvas=document.getElementById('c');
+var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+var scene=new THREE.Scene();
+scene.background=new THREE.Color(0xdde8f6);
+scene.fog=new THREE.Fog(0xdde8f6,90,220);
+var camera=new THREE.PerspectiveCamera(42,1,0.5,500);
+scene.add(new THREE.HemisphereLight(0xffffff,0x9fb0c8,0.75));
+var sun=new THREE.DirectionalLight(0xffffff,0.85);
+sun.position.set(28,48,22);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+var sc=sun.shadow.camera;sc.left=-34;sc.right=34;sc.top=34;sc.bottom=-34;sc.near=5;sc.far=140;
+sun.shadow.bias=-0.0004;
+scene.add(sun);
+
+/* ---------- materials ---------- */
+var M={
+ conc:new THREE.MeshStandardMaterial({color:0x9aa0a8,roughness:.95}),
+ concD:new THREE.MeshStandardMaterial({color:0x7f868e,roughness:.95}),
+ glass:new THREE.MeshStandardMaterial({color:0x7fb2e0,roughness:.1,metalness:.2,transparent:true,opacity:.6}),
+ frame:new THREE.MeshStandardMaterial({color:0xf4f6f8,roughness:.6}),
+ door:new THREE.MeshStandardMaterial({color:0x6b4a32,roughness:.7}),
+ roof:new THREE.MeshStandardMaterial({color:0xb4573a,roughness:.8}),
+ soil:new THREE.MeshStandardMaterial({color:0x7a5a3c,roughness:1}),
+ lift:new THREE.MeshStandardMaterial({color:0x7d8a99,roughness:.5,metalness:.3}),
+ fence:new THREE.MeshStandardMaterial({color:0xb9c2cf,roughness:.8}),
+ crane:new THREE.MeshStandardMaterial({color:0xe5b300,roughness:.6}),
+ crane2:new THREE.MeshStandardMaterial({color:0x55606e,roughness:.6}),
+ leaf:new THREE.MeshStandardMaterial({color:0x5f9a58,roughness:.9}),
+ trunk:new THREE.MeshStandardMaterial({color:0x6d5640,roughness:1}),
+ paving:new THREE.MeshStandardMaterial({color:0xcfcbc2,roughness:1,transparent:true,opacity:0})
+};
+var BRICK=new THREE.Color(0xc4744c), CREAM=new THREE.Color(0xf0e8d6), INSIDE=new THREE.Color(0xe9e3d6);
+var model=new THREE.Group();scene.add(model);
+var pick=[]; /* meshes that can be tapped */
+var ups=[];  /* update closures */
+
+function box(w,h,d,mat,x,y,z,label,key,top){
+  var g=new THREE.BoxGeometry(w,h,d);g.translate(0,top?-h/2:h/2,0);
+  var m=new THREE.Mesh(g,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;
+  m.userData={label:label,key:key};model.add(m);pick.push(m);return m;
+}
+function planeHole(w,d,hw,hd,hx,hz,y,mat){
+  var s=new THREE.Shape();s.moveTo(-w/2,-d/2);s.lineTo(w/2,-d/2);s.lineTo(w/2,d/2);s.lineTo(-w/2,d/2);s.lineTo(-w/2,-d/2);
+  if(hw>0){var h=new THREE.Path();h.moveTo(hx-hw/2,hz-hd/2);h.lineTo(hx-hw/2,hz+hd/2);h.lineTo(hx+hw/2,hz+hd/2);h.lineTo(hx+hw/2,hz-hd/2);h.lineTo(hx-hw/2,hz-hd/2);s.holes.push(h);}
+  var g=new THREE.ShapeGeometry(s);g.rotateX(-Math.PI/2);
+  var m=new THREE.Mesh(g,mat);m.position.y=y;m.receiveShadow=true;model.add(m);return m;
+}
+
+/* ---------- geometry plan ---------- */
+var H=3.5;
+var R=[{w:10.7,d:16.1,cx:0,cz:0},{w:10.7,d:14.5,cx:0,cz:-0.8},{w:8.0,d:10.0,cx:-1.35,cz:-3.05}];
+var K=['g','f','s'];
+var NAMES=['Ground floor','First floor','Penthouse'];
+function colPts(r){var p=[],x0=r.cx-r.w/2+.25,x1=r.cx+r.w/2-.25,z0=r.cz-r.d/2+.25,z1=r.cz+r.d/2-.25,nx=Math.max(1,Math.round(r.w/3.6)),nz=Math.max(1,Math.round(r.d/3.6));
+  for(var a=0;a<=nx;a++)for(var b=0;b<=nz;b++)p.push([x0+(x1-x0)*a/nx,z0+(z1-z0)*b/nz]);return p;}
+
+/* ground and site */
+var HOLEW=R[0].w+2.4,HOLED=R[0].d+2.4;
+var groundMat=new THREE.MeshStandardMaterial({color:0xb7c9a0,roughness:1});
+var plotMat=new THREE.MeshStandardMaterial({color:0x9fae7a,roughness:1});
+planeHole(240,240,HOLEW,HOLED,0,0,-0.03,groundMat);
+var plot=planeHole(27,37,HOLEW,HOLED,0,0,0.0,plotMat);
+var WEED=new THREE.Color(0x9fae7a),SAND=new THREE.Color(0xd5c7a3);
+ups.push(function(t){plotMat.color.copy(WEED).lerp(SAND,ease(P('clear',t)));});
+/* excavation pit */
+var pitFloor=new THREE.Mesh(new THREE.PlaneGeometry(HOLEW,HOLED).rotateX(-Math.PI/2),M.soil);pitFloor.position.y=-1.2;pitFloor.receiveShadow=true;model.add(pitFloor);
+var pitWalls=[];
+[[HOLEW,.05,0,-HOLED/2],[HOLEW,.05,0,HOLED/2],[.05,HOLED,-HOLEW/2,0],[.05,HOLED,HOLEW/2,0]].forEach(function(a){
+  var m=new THREE.Mesh(new THREE.BoxGeometry(a[0]>1?a[0]:.05,1.2,a[1]>1?a[1]:.05),M.soil);m.position.set(a[2],-.6,a[3]);model.add(m);pitWalls.push(m);});
+ups.push(function(t){var p=P('excav',t),v=t>=S.excav[0]; pitFloor.visible=v;pitWalls.forEach(function(m){m.visible=v;});});
+/* foundation */
+var pts0=colPts(R[0]);
+var padMat=M.conc;
+var pads=pts0.map(function(p){var m=box(1.5,.6,1.5,padMat,p[0],-1.2,p[1],'Footing (foundation level)','found');return m;});
+var raft=box(R[0].w+.8,.4,R[0].d+.8,M.concD,0,-.6,0,'Raft / foundation slab','found');
+var fill=[];
+[[HOLEW,1.2,0,-(R[0].d+.8)/2-0.2,'x'],[HOLEW,1.2,0,(R[0].d+.8)/2+0.2,'x'],[1.0,1.2,-(R[0].w+.8)/2-.2,0,'z'],[1.0,1.2,(R[0].w+.8)/2+.2,0,'z']].forEach(function(a){
+  var wx=a[4]==='x'?HOLEW:0.9, wz=a[4]==='x'?0.9:HOLED-1.6;
+  var m=box(wx,1.2,wz,M.soil,a[2],-1.2,a[3],'Backfill around foundations','found');fill.push(m);});
+var base=box(R[0].w+.8,.2,R[0].d+.8,M.concD,0,-.2,0,'Ground floor base slab','found');
+ups.push(function(t){
+  var p=P('found',t);
+  pads.forEach(function(m){var q=ease(Pr(S.found[0],S.found[0]+(S.found[1]-S.found[0])*.5,t));m.scale.y=Math.max(.001,q);m.visible=q>0;});
+  var rq=ease(Pr(S.found[0]+(S.found[1]-S.found[0])*.3,S.found[0]+(S.found[1]-S.found[0])*.7,t));raft.scale.y=Math.max(.001,rq);raft.visible=rq>0;
+  var fq=ease(Pr(S.found[0]+(S.found[1]-S.found[0])*.7,S.found[1],t));fill.forEach(function(m){m.scale.y=Math.max(.001,fq);m.visible=fq>0;});
+  base.scale.y=Math.max(.001,fq);base.visible=fq>0;
+});
+/* fence */
+var fences=[];
+[[27,0,0,-18.5],[27,0,0,18.5],[0,37,-13.5,0],[0,37,13.5,0]].forEach(function(a){
+  var m=box(a[0]||.1,2,a[1]||.1,M.fence,a[2],0,a[3],'Site fence / hoarding','fence');fences.push(m);});
+ups.push(function(t){var q=ease(P('fence',t));fences.forEach(function(m){m.scale.y=Math.max(.001,q);m.visible=q>0;});});
+/* trees */
+[[-10,-12],[10,13],[-11,10],[11,-14],[-9,16]].forEach(function(p){
+  var tr=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2,8),M.trunk);tr.position.set(p[0],1,p[1]);tr.castShadow=true;model.add(tr);
+  var lf=new THREE.Mesh(new THREE.SphereGeometry(1.7,14,12),M.leaf);lf.position.set(p[0],3.3,p[1]);lf.castShadow=true;model.add(lf);});
+/* paving */
+var pav=planeHole(R[0].w+7,R[0].d+7,R[0].w+.4,R[0].d+.4,0,0,0.03,M.paving);
+var drv=new THREE.Mesh(new THREE.PlaneGeometry(4,13).rotateX(-Math.PI/2),M.paving);drv.position.set(0,.03,R[0].d/2+3.5+6.5-3);model.add(drv);
+ups.push(function(t){var q=ease(P('paving',t));M.paving.opacity=q;pav.visible=drv.visible=q>0;});
+
+/* ---------- storeys ---------- */
+var wallMats=[];
+var exteriorMats=[];
+var floorMats=[];
+R.forEach(function(r,i){
+  var k=K[i],y0=i*H,nm=NAMES[i];
+  /* columns */
+  var cols=colPts(r).map(function(p){return box(.3,H-.25,.3,M.conc,p[0],y0,p[1],nm+' - column',k+'_col');});
+  ups.push(function(t){var q=ease(P(k+'_col',t));cols.forEach(function(m){m.scale.y=Math.max(.001,q);m.visible=q>0;});});
+  /* slab + beams */
+  var slab=box(r.w+.3,.25,r.d+.3,M.conc,r.cx,y0+H-.25,r.cz,nm+' - beams and slab',k+'_slab');
+  var bms=[];
+  [[r.w,.3,r.cx,r.cz-r.d/2+.15],[r.w,.3,r.cx,r.cz+r.d/2-.15],[.3,r.d,r.cx-r.w/2+.15,r.cz],[.3,r.d,r.cx+r.w/2-.15,r.cz],[r.w,.3,r.cx,r.cz],[.3,r.d,r.cx,r.cz]].forEach(function(a){
+    var m=box(a[0],.5,a[1],M.concD,a[2],y0+H-.25,a[3],nm+' - beams and slab',k+'_slab',true);bms.push(m);});
+  ups.push(function(t){
+    var s=S[k+'_slab'],b=ease(Pr(s[0],s[0]+(s[1]-s[0])*.45,t)),p=ease(Pr(s[0]+(s[1]-s[0])*.3,s[0]+(s[1]-s[0])*.8,t));
+    bms.forEach(function(m){m.scale.y=Math.max(.001,b);m.visible=b>0;});slab.scale.y=Math.max(.001,p);slab.visible=p>0;});
+  /* floor finish plate (top of slab below) */
+  var fm=new THREE.MeshStandardMaterial({color:0x9aa0a8,roughness:.7});floorMats.push(fm);
+  var fl=box(r.w-.6,.03,r.d-.6,fm,r.cx,y0+.02,r.cz,nm+' - floor finishes',k+'_fin');
+  /* walls */
+  var wm=new THREE.MeshStandardMaterial({color:0xc4744c,roughness:.9});wallMats.push(wm);
+  var wh=H-.25;
+  var W4=[
+   {len:r.w,x:r.cx,z:r.cz-r.d/2+.125,ax:'x',out:-1},
+   {len:r.w,x:r.cx,z:r.cz+r.d/2-.125,ax:'x',out:1},
+   {len:r.d-.5,x:r.cx-r.w/2+.125,z:r.cz,ax:'z',out:-1},
+   {len:r.d-.5,x:r.cx+r.w/2-.125,z:r.cz,ax:'z',out:1}];
+  var walls=[],wins=[];
+  W4.forEach(function(w,wi){
+    var m=w.ax==='x'?box(w.len,wh,.25,wm,w.x,y0,w.z,nm+' - masonry wall',k+'_wall'):box(.25,wh,w.len,wm,w.x,y0,w.z,nm+' - masonry wall',k+'_wall');
+    walls.push(m);
+    var n=Math.max(1,Math.floor((w.len-1)/3.0));
+    for(var j=0;j<n;j++){
+      var off=((j+.5)/n-.5)*w.len;
+      var isDoor=(i===0&&wi===1&&j===Math.floor(n/2));
+      var g=new THREE.Group();
+      var fw=isDoor?1.3:1.5, fh=isDoor?2.3:1.35, sill=isDoor?0:.95;
+      var fx=w.ax==='x'?off:0, fz=w.ax==='x'?0:off;
+      var out=w.out*(.125+.04);
+      var fr=new THREE.Mesh(new THREE.BoxGeometry(w.ax==='x'?fw:.13,fh,w.ax==='x'?.13:fw),isDoor?M.door:M.frame);
+      var gl=new THREE.Mesh(new THREE.BoxGeometry(w.ax==='x'?fw-.2:.15,fh-.2,w.ax==='x'?.15:fw-.2),isDoor?M.door:M.glass);
+      fr.castShadow=true;
+      g.add(fr);g.add(gl);
+      g.position.set(w.x+(w.ax==='z'?out:0)+(w.ax==='x'?fx:0),y0+sill+fh/2+.1,w.z+(w.ax==='x'?out:0)+(w.ax==='z'?fz:0));
+      g.userData={label:nm+(isDoor?' - entrance door':' - window'),key:k+'_open'};
+      model.add(g);wins.push(g);fr.userData=g.userData;gl.userData=g.userData;pick.push(fr);pick.push(gl);
+    }
+  });
+  /* two partitions */
+  var pm=new THREE.MeshStandardMaterial({color:0xe9e3d6,roughness:.9});
+  var parts=[box(r.w-1.2,wh,.15,pm,r.cx,y0,r.cz+r.d*.12,nm+' - partition wall',k+'_wall'),box(.15,wh,r.d*.4,pm,r.cx+r.w*.12,y0,r.cz-r.d*.2,nm+' - partition wall',k+'_wall')];
+  ups.push(function(t){
+    var q=ease(P(k+'_wall',t)),ex=ease(P('elev',t)),fn=ease(P(k+'_fin',t));
+    walls.forEach(function(m){m.scale.y=Math.max(.001,q);m.visible=q>0;});
+    parts.forEach(function(m){m.scale.y=Math.max(.001,q);m.visible=q>0;});
+    wm.color.copy(BRICK).lerp(CREAM,ex);
+    var o=ease(P(k+'_open',t));wins.forEach(function(g){g.visible=o>0;g.scale.setScalar(Math.max(.01,o));});
+    fl.visible=fn>0;fm.color.setHex(0x9aa0a8).lerp(new THREE.Color(0xd8cdb8),fn);
+  });
+});
+/* lift core */
+var lift=box(2.3,3*H-.3,2.3,M.lift,-3.6,0,-5.2,'Lift shaft and cabin (Division 14)','lift');
+ups.push(function(t){var q=ease(P('lift',t));lift.scale.y=Math.max(.001,q);lift.visible=q>0;});
+/* roof over penthouse */
+(function(){
+  var r2=R[2],hw=(r2.w+.8)/2,rise=1.7,L=r2.d+.8;
+  var sh=new THREE.Shape();sh.moveTo(-hw,0);sh.lineTo(hw,0);sh.lineTo(0,rise);sh.lineTo(-hw,0);
+  var g=new THREE.ExtrudeGeometry(sh,{depth:L,bevelEnabled:false});g.translate(0,0,-L/2);
+  var m=new THREE.Mesh(g,M.roof);m.position.set(r2.cx,3*H,r2.cz);m.castShadow=true;m.receiveShadow=true;
+  m.userData={label:'Penthouse roof',key:'s_proof'};model.add(m);pick.push(m);
+  ups.push(function(t){var q=ease(Pr(S.s_wall[1],S.s_open[1],t));m.scale.y=Math.max(.001,q);m.visible=q>0;});
+  /* terrace parapet on first-floor roof */
+  var par=[];
+  var r1=R[1];
+  [[r1.w,.15,r1.cx,r1.cz-r1.d/2+.08],[r1.w,.15,r1.cx,r1.cz+r1.d/2-.08],[.15,r1.d,r1.cx-r1.w/2+.08,r1.cz],[.15,r1.d,r1.cx+r1.w/2-.08,r1.cz]].forEach(function(a){
+    var b=box(a[0],.9,a[1],M.concD,a[2],2*H,a[3],'First-floor terrace parapet','f_proof');par.push(b);});
+  ups.push(function(t){var q=ease(P('f_proof',t));par.forEach(function(b){b.scale.y=Math.max(.001,q);b.visible=q>0;});});
+})();
+/* tower crane */
+var crane=new THREE.Group();model.add(crane);
+var mast=new THREE.Mesh(new THREE.BoxGeometry(.8,19,.8),M.crane);mast.position.set(10.5,9.5,-4);mast.castShadow=true;crane.add(mast);
+var jib=new THREE.Group();jib.position.set(10.5,19,-4);crane.add(jib);
+var boom=new THREE.Mesh(new THREE.BoxGeometry(24,.55,.6),M.crane);boom.position.set(5,0,0);boom.castShadow=true;jib.add(boom);
+var cj=new THREE.Mesh(new THREE.BoxGeometry(6,.55,.6),M.crane);cj.position.set(-6.5,0,0);jib.add(cj);
+var cw=new THREE.Mesh(new THREE.BoxGeometry(2,1.6,1.2),M.crane2);cw.position.set(-8.5,-.8,0);jib.add(cw);
+var cab=new THREE.Mesh(new THREE.BoxGeometry(1.2,1.2,1.2),M.crane2);cab.position.set(.8,.9,0);jib.add(cab);
+var rope=new THREE.Mesh(new THREE.BoxGeometry(.05,7,.05),M.crane2);rope.position.set(11,-3.5,0);jib.add(rope);
+var hook=new THREE.Mesh(new THREE.BoxGeometry(.7,.5,.7),M.crane2);hook.position.set(11,-7.2,0);jib.add(hook);
+crane.userData={};[mast,boom,cab].forEach(function(m){m.userData={label:'Tower crane (site equipment)',key:'crane'};pick.push(m);});
+S.crane=[20,215];
+ups.push(function(t){var v=t>=20&&t<=215;crane.visible=v;jib.rotation.y=-0.35+Math.sin(t*0.08)*1.1;});
+
+/* ---------- orbit control (own, touch friendly) ---------- */
+var tgt=new THREE.Vector3(0,5,-1),th=0.85,ph=1.05,rad=48;
+var views={iso:[0.85,1.05,48,0,5,-1],south:[0,1.42,50,0,6,-1],north:[Math.PI,1.42,50,0,6,-1],top:[0.0,0.12,54,0,0,-1]};
+var goal=null;
+function placeCam(){
+  ph=clamp(ph,0.08,1.52);rad=clamp(rad,10,130);
+  camera.position.set(tgt.x+rad*Math.sin(ph)*Math.sin(th),tgt.y+rad*Math.cos(ph),tgt.z+rad*Math.sin(ph)*Math.cos(th));
+  camera.lookAt(tgt);
+}
+var ptrs={},mode='',last=null,moved=0,pdist=0,pmid=null;
+function pan(dx,dy){
+  var f=rad*0.0016;var right=new THREE.Vector3(),up=new THREE.Vector3();
+  camera.updateMatrixWorld();right.setFromMatrixColumn(camera.matrixWorld,0);up.setFromMatrixColumn(camera.matrixWorld,1);
+  tgt.addScaledVector(right,-dx*f);tgt.addScaledVector(up,dy*f);tgt.y=clamp(tgt.y,0,20);tgt.x=clamp(tgt.x,-25,25);tgt.z=clamp(tgt.z,-30,30);
+}
+canvas.addEventListener('pointerdown',function(e){
+  canvas.setPointerCapture(e.pointerId);ptrs[e.pointerId]={x:e.clientX,y:e.clientY};goal=null;spinning=false;spinBtn.classList.remove('on');
+  var ids=Object.keys(ptrs);moved=0;
+  if(ids.length===1){mode=(e.button===2||e.shiftKey)?'pan':'orbit';last={x:e.clientX,y:e.clientY};}
+  else if(ids.length===2){var a=ptrs[ids[0]],b=ptrs[ids[1]];pdist=Math.hypot(a.x-b.x,a.y-b.y);pmid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};mode='pinch';}
+});
+canvas.addEventListener('pointermove',function(e){
+  if(!ptrs[e.pointerId])return;ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
+  var ids=Object.keys(ptrs);
+  if(mode==='orbit'||mode==='pan'){
+    var dx=e.clientX-last.x,dy=e.clientY-last.y;last={x:e.clientX,y:e.clientY};moved+=Math.abs(dx)+Math.abs(dy);
+    if(mode==='orbit'){th-=dx*0.0065;ph-=dy*0.0065;}else pan(dx,dy);
+  }else if(mode==='pinch'&&ids.length>=2){
+    var a=ptrs[ids[0]],b=ptrs[ids[1]],d=Math.hypot(a.x-b.x,a.y-b.y),mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    if(pdist>0)rad*=pdist/d;pdist=d;pan(mid.x-pmid.x,mid.y-pmid.y);pmid=mid;moved+=5;
+  }
+});
+function up(e){
+  var wasTap=mode==='orbit'&&moved<6&&Object.keys(ptrs).length===1;delete ptrs[e.pointerId];
+  if(Object.keys(ptrs).length===0){mode='';if(wasTap)tap(e.clientX,e.clientY);}
+  else if(Object.keys(ptrs).length===1){mode='orbit';var k=Object.keys(ptrs)[0];last={x:ptrs[k].x,y:ptrs[k].y};}
+}
+canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
+canvas.addEventListener('wheel',function(e){e.preventDefault();rad*=Math.exp(e.deltaY*0.0012);goal=null;},{passive:false});
+canvas.addEventListener('contextmenu',function(e){e.preventDefault();});
+
+/* ---------- time ---------- */
+var tNow=0,playing=false,speeds=[1,2,4],si=0,BASE=6;
+var sl=document.getElementById('sl'),playB=document.getElementById('play'),spdB=document.getElementById('spd'),spinBtn=document.getElementById('spin'),lstB=document.getElementById('lst');
+var spinning=false;
+sl.max=String(DAYS-1);
+function dstr(d){var x=new Date(Date.UTC(2026,10,1+Math.floor(d)));return x.toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});}
+var TOTAL=0;TASKS.forEach(function(k){TOTAL+=k[2];});
+var PH=[[0,28,'Site works and excavation'],[28,94,'Foundations'],[94,160,'Concrete frame: columns, beams and slabs'],[160,207,'Frame, masonry walls and openings'],[207,250,'Finishes, services and elevations'],[250,400,'Final fit-out and handover']];
+var dateEl=document.getElementById('date'),phaseEl=document.getElementById('phase'),pcv=document.getElementById('pcv'),progf=document.getElementById('progf'),nowBox=document.getElementById('now'),nowList=document.getElementById('nowlist');
+var lastList=-1,showList=false;
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+function ui(t){
+  dateEl.textContent=dstr(t);
+  var ph_='';for(var i=0;i<PH.length;i++){if(t>=PH[i][0]&&t<PH[i][1]){ph_=PH[i][2];break;}}
+  if(t>=DAYS-1.05)ph_='Project complete - 22 Jul 2027';
+  phaseEl.textContent=ph_;
+  var done=0;TASKS.forEach(function(k){var d=k[1]-k[0];done+=k[2]*(d<=0?(t>=k[0]?1:0):clamp((t-k[0])/d,0,1));});
+  var pct=done/TOTAL*100;pcv.textContent=pct.toFixed(0)+'%';progf.style.width=pct.toFixed(1)+'%';
+  sl.value=String(t);
+  var di=Math.floor(t);
+  if(showList&&di!==lastList){
+    lastList=di;var act=TASKS.filter(function(k){return t>=k[0]&&t<k[1];}).sort(function(a,b){return (b[6]-a[6])||(b[2]-a[2]);}).slice(0,7);
+    nowList.innerHTML=act.length?act.map(function(k){return '<div class="t'+(k[6]?' c':'')+'" title="'+esc(k[5])+'">'+esc(k[3])+'</div>';}).join(''):'<div class="t">-</div>';
+  }
+}
+function setT(t){tNow=clamp(t,0,DAYS-1);ups.forEach(function(f){f(tNow);});ui(tNow);}
+sl.addEventListener('input',function(){playing=false;playB.textContent='Play';setT(parseFloat(sl.value));});
+playB.addEventListener('click',function(){
+  if(!playing&&tNow>=DAYS-1.05)setT(0);
+  playing=!playing;playB.textContent=playing?'Pause':'Play';
+});
+spdB.addEventListener('click',function(){si=(si+1)%speeds.length;spdB.textContent=speeds[si]+'x';});
+spinBtn.addEventListener('click',function(){spinning=!spinning;spinBtn.classList.toggle('on',spinning);});
+lstB.addEventListener('click',function(){showList=!showList;lstB.classList.toggle('on',showList);nowBox.style.display=showList?'block':'none';lastList=-1;ui(tNow);});
+Array.prototype.forEach.call(document.querySelectorAll('[data-v]'),function(b){b.addEventListener('click',function(){var v=views[b.getAttribute('data-v')];goal={th:v[0],ph:v[1],rad:v[2],t:new THREE.Vector3(v[3],v[4],v[5])};spinning=false;spinBtn.classList.remove('on');});});
+
+/* ---------- tap info ---------- */
+var ray=new THREE.Raycaster(),toast=document.getElementById('toast'),toastT=0;
+function tap(x,y){
+  var v=new THREE.Vector2(x/window.innerWidth*2-1,-(y/window.innerHeight)*2+1);ray.setFromCamera(v,camera);
+  var hits=ray.intersectObjects(pick.filter(function(m){return m.visible&&(!m.parent||m.parent.visible!==false);}),false);
+  if(!hits.length)return;var u=hits[0].object.userData,sp=S[u.key];
+  var txt=u.label;if(sp){txt+=': built '+dstr(sp[0]).replace(/^\w+,? /,'')+' to '+dstr(sp[1]-1).replace(/^\w+,? /,'');}
+  toast.textContent=txt;toast.style.opacity='1';clearTimeout(toastT);toastT=setTimeout(function(){toast.style.opacity='0';},4200);
+}
+
+/* ---------- loop ---------- */
+function resize(){var w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
+  if(w/h<0.8){views.iso[2]=78;}else{views.iso[2]=48;}camera.updateProjectionMatrix();}
+window.addEventListener('resize',resize);resize();
+if(window.innerWidth/window.innerHeight<0.8)rad=80;
+var prev=performance.now();
+function loop(now){
+  var dt=Math.min(0.1,(now-prev)/1000);prev=now;
+  if(playing){setT(tNow+dt*BASE*speeds[si]);if(tNow>=DAYS-1.01){playing=false;playB.textContent='Replay';}}
+  else if(crane.visible){jib.rotation.y=-0.35+Math.sin(tNow*0.08+now/4000)*1.1;}
+  if(spinning)th+=dt*0.25;
+  if(goal){var k=1-Math.pow(0.001,dt);th+=(goal.th-th)*k;ph+=(goal.ph-ph)*k;rad+=(goal.rad-rad)*k;tgt.lerp(goal.t,k);if(Math.abs(goal.th-th)<0.002&&Math.abs(goal.rad-rad)<0.05)goal=null;}
+  placeCam();renderer.render(scene,camera);requestAnimationFrame(loop);
+}
+setT(0);placeCam();
+setTimeout(function(){playing=true;playB.textContent='Pause';},900);
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
